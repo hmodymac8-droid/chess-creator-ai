@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.1
+
+### Changed
+- Piece sounds are now real recorded wooden knocks instead of synthesized ones: a short "tok" for moves (three variations), a sharper clack for captures, a double knock for check, and a heavier thud at game end. Sounds come from Kenney's [Impact Sounds](https://kenney.nl/assets/impact-sounds) pack (CC0), trimmed and converted to WAV in `public/sounds`, and are preloaded when the board opens.
+
 ## v1.2.0
 
 ### Changed

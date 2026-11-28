@@ -92,4 +92,5 @@ drizzle/           database schema and migrations
 
 ## Credits
 
+- Piece sounds: wooden impacts from **Impact Sounds** by [Kenney](https://kenney.nl/assets/impact-sounds) (CC0), trimmed and converted to WAV in `public/sounds`.
 - Chess piece artwork: **cburnett** by Colin M.L. Burnett (GPLv2+ / CC BY-SA 3.0), taken from [Lichess chessground](https://github.com/lichess-org/chessground).

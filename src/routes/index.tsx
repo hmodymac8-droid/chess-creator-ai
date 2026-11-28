@@ -8,7 +8,7 @@ import {
   type Board, type Rules, type Ply, type PieceType,
 } from "@/lib/engine";
 import { generateVariant } from "@/lib/variant.functions";
-import { playSound } from "@/lib/sounds";
+import { playSound, preloadSounds } from "@/lib/sounds";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { AuthForm } from "@/components/AuthForm";
@@ -74,6 +74,7 @@ function Index() {
       .then(({ data }) => setMine((data ?? []) as unknown as Saved[]));
   }, [user?.id]);
 
+  useEffect(() => preloadSounds(), []);
   const result = useMemo(() => outcome(board, rules, turn), [board, rules, turn]);
   const drawn = !flag && result?.reason === "stalemate";
   const winner = (flag ? (flag === "w" ? "b" : "w") : null) ?? result?.winner ?? null;

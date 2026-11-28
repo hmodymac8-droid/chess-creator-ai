@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { AuthForm } from "@/components/AuthForm";
 import { apply, inCheck, legalMovesFrom, outcome, type Board, type Ply, type Rules } from "@/lib/engine";
 import { PIECE_IMG } from "@/lib/pieces";
-import { playSound } from "@/lib/sounds";
+import { playSound, preloadSounds } from "@/lib/sounds";
 import { pieceName, useI18n, variantDesc, variantName } from "@/lib/i18n";
 import { AboutDialog, LanguageToggle } from "@/components/AppHeaderActions";
 
@@ -68,6 +68,7 @@ function Play() {
     return () => { cancelled = true; supabase.removeChannel(ch); };
   }, [id, user?.id]);
 
+  useEffect(() => preloadSounds(), []);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 200); return () => clearInterval(t); }, []);
 
   const me: "w" | "b" | null = !g || !user ? null : g.host_id === user.id ? "w" : g.guest_id === user.id ? "b" : null;
