@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { AuthForm } from "@/components/AuthForm";
-import { apply, lost, movesFrom, type Board, type Ply, type Rules } from "@/lib/engine";
+import { apply, inCheck, legalMovesFrom, outcome, type Board, type Ply, type Rules } from "@/lib/engine";
 import { PIECE_IMG } from "@/lib/pieces";
 import { playSound } from "@/lib/sounds";
 import { pieceName, useI18n, variantDesc, variantName } from "@/lib/i18n";
@@ -60,7 +60,7 @@ function Play() {
           const n = p.new as unknown as Game;
           if (old && n.last && JSON.stringify(old.last) !== JSON.stringify(n.last)) {
             const cap = !!old.board[n.last.tr]?.[n.last.tc];
-            playSound(n.status === "finished" ? "end" : cap ? "capture" : "move");
+            playSound(n.status === "finished" ? "end" : inCheck(n.board, n.rules, n.turn) ? "check" : cap ? "capture" : "move");
           }
           return n;
         });
@@ -86,7 +86,7 @@ function Play() {
     }
   }, [now]);
 
-  const targets = useMemo(() => (g && sel ? movesFrom(g.board, g.rules, sel[0], sel[1]) : []), [g, sel]);
+  const targets = useMemo(() => (g && sel ? legalMovesFrom(g.board, g.rules, sel[0], sel[1]) : []), [g, sel]);
 
   if (!ready) return null;
   if (!user) return (
@@ -103,13 +103,14 @@ function Play() {
       const nb = apply(g.board, t, g.rules);
       const cap = !!g.board[t.tr]?.[t.tc];
       const other = me === "w" ? "b" : "w";
-      const won = lost(nb, g.rules, other);
-      playSound(won ? "end" : cap ? "capture" : "move");
+      const res = outcome(nb, g.rules, other);
+      const won = res?.winner === me;
+      playSound(res ? "end" : inCheck(nb, g.rules, other) ? "check" : cap ? "capture" : "move");
       const left = live(me) + g.inc * 1000;
       const patch = {
         board: nb as never, last: t as never, turn: other, moved_at: new Date().toISOString(),
         ...(g.moved_at && g.minutes > 0 ? { [me === "w" ? "clock_w" : "clock_b"]: Math.round(left) } : {}),
-        ...(won ? { status: "finished", winner: me } : {}),
+        ...(res ? { status: "finished", winner: won ? me : "draw" } : {}),
       };
       setG({ ...g, ...(patch as Partial<Game>) });
       setSel(null);
@@ -123,7 +124,7 @@ function Play() {
   const opp = me === "w" ? "b" : "w";
   const name = (s: "w" | "b") => (s === "w" ? g.host_name : g.guest_name ?? t.online.waitingName);
   const link = typeof window !== "undefined" ? window.location.href : "";
-  const status = g.status === "waiting" ? t.online.waitingJoin : g.status === "finished" ? (g.winner === me ? t.online.youWon : t.online.youLost) : g.turn === me ? t.yourTurn : t.online.friendTurn;
+  const status = g.status === "waiting" ? t.online.waitingJoin : g.status === "finished" ? (g.winner === "draw" ? t.online.draw : g.winner === me ? t.online.youWon : t.online.youLost) : g.turn === me ? (inCheck(g.board, g.rules, me) ? t.check : t.yourTurn) : t.online.friendTurn;
 
   const Bar = ({ side }: { side: "w" | "b" }) => (
     <div className="flex items-center justify-between rounded-md border border-border/60 bg-card px-3 py-2.5">
@@ -144,10 +145,11 @@ function Play() {
               const isT = targets.some((m) => m.tr === r && m.tc === c);
               const isSel = sel && sel[0] === r && sel[1] === c;
               const isLast = g.last && ((g.last.fr === r && g.last.fc === c) || (g.last.tr === r && g.last.tc === c));
+              const isCheck = p?.t === "K" && p.c === g.turn && g.winner !== "draw" && inCheck(g.board, g.rules, g.turn);
               return (
                 <Button key={`${r}${c}`} onClick={() => click(r, c)} variant="ghost" size="icon"
                   aria-label={`${FILES[c]}${8 - r}${p ? ` ${pieceName(g.rules, p.t, t)}` : ""}`}
-                  className={`sq !size-full !rounded-none ${dark ? "sq-dark" : "sq-light"} ${isSel ? "sq-sel" : ""} ${isLast ? "sq-last" : ""}`}>
+                  className={`sq !size-full !rounded-none ${dark ? "sq-dark" : "sq-light"} ${isSel ? "sq-sel" : ""} ${isLast ? "sq-last" : ""} ${isCheck ? "sq-check" : ""}`}>
                   {p && <img className="piece-image" src={PIECE_IMG[p.c][p.t]} alt="" draggable={false} />}
                   {isT && <span className={p ? "ring-capture" : "dot"} />}
                 </Button>

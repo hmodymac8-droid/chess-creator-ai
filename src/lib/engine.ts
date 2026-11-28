@@ -70,12 +70,66 @@ export function piecesInPlay(rules: Rules): PieceType[] {
   return (["K", "Q", "R", "B", "N", "P"] as PieceType[]).filter((t) => back.includes(t) || pawns.includes(t));
 }
 
-/** With a king in the setup you win by capturing it; without one, by capturing every enemy piece. */
+/** With a king in the setup you win by checkmate; without one, by capturing every enemy piece. */
 export const hasRoyal = (rules: Rules) => piecesInPlay(rules).includes("K");
 
-export function lost(board: Board, rules: Rules, color: Color): boolean {
+const other = (c: Color): Color => (c === "w" ? "b" : "w");
+
+/** Raw "king is gone" check. Only used inside the search; real games end by checkmate first. */
+function kingGone(board: Board, rules: Rules, color: Color): boolean {
   if (hasRoyal(rules)) return !hasKing(board, color);
   return !board.some((row) => row.some((x) => x?.c === color));
+}
+
+/** True when any of `color`'s kings is attacked by the opponent. Always false in kingless variants. */
+export function inCheck(board: Board, rules: Rules, color: Color): boolean {
+  if (!hasRoyal(rules)) return false;
+  const kings = new Set<number>();
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    const x = board[r]![c];
+    if (x?.t === "K" && x.c === color) kings.add(r * 8 + c);
+  }
+  if (!kings.size) return false;
+  return allMoves(board, rules, other(color)).some((m) => kings.has(m.tr * 8 + m.tc));
+}
+
+/** Moves that don't leave your own king in check (and so can never capture a king). */
+export function legalMovesFrom(board: Board, rules: Rules, r: number, c: number): Ply[] {
+  const ms = movesFrom(board, rules, r, c);
+  if (!hasRoyal(rules)) return ms;
+  const color = board[r]![c]!.c;
+  return ms.filter((m) => board[m.tr]![m.tc]?.t !== "K" && !inCheck(apply(board, m, rules), rules, color));
+}
+
+export function legalMoves(board: Board, rules: Rules, color: Color): Ply[] {
+  const out: Ply[] = [];
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++)
+    if (board[r]![c]?.c === color) out.push(...legalMovesFrom(board, rules, r, c));
+  return out;
+}
+
+export type Outcome =
+  | { winner: Color; reason: "checkmate" | "all-captured" }
+  | { winner: null; reason: "stalemate" }
+  | null;
+
+/** Game result with `toMove` to play next, or null if the game goes on. */
+export function outcome(board: Board, rules: Rules, toMove: Color): Outcome {
+  if (!hasRoyal(rules)) {
+    if (kingGone(board, rules, "w")) return { winner: "b", reason: "all-captured" };
+    if (kingGone(board, rules, "b")) return { winner: "w", reason: "all-captured" };
+    return null;
+  }
+  // Old saved games may already have a captured king.
+  if (!hasKing(board, toMove)) return { winner: other(toMove), reason: "checkmate" };
+  if (legalMoves(board, rules, toMove).length) return null;
+  return inCheck(board, rules, toMove) ? { winner: other(toMove), reason: "checkmate" } : { winner: null, reason: "stalemate" };
+}
+
+/** Whether `color` has lost with `color` to move: checkmated, or (kingless) out of pieces. */
+export function lost(board: Board, rules: Rules, color: Color): boolean {
+  const o = outcome(board, rules, color);
+  return !!o && o.winner === other(color);
 }
 
 /** Pawns promote to the strongest non-king piece of the variant (none → stay a pawn). */
@@ -153,8 +207,8 @@ function evaluate(board: Board, rules: Rules): number {
 }
 
 function search(board: Board, rules: Rules, depth: number, a: number, b: number, color: Color): number {
-  if (lost(board, rules, "w")) return 1e5 + depth;
-  if (lost(board, rules, "b")) return -1e5 - depth;
+  if (kingGone(board, rules, "w")) return 1e5 + depth;
+  if (kingGone(board, rules, "b")) return -1e5 - depth;
   if (depth === 0) return evaluate(board, rules);
   const moves = order(board, allMoves(board, rules, color));
   if (!moves.length) return evaluate(board, rules);
@@ -180,7 +234,8 @@ const order = (board: Board, ms: Ply[]) =>
   ms.sort((x, y) => (board[y.tr]![y.tc] ? 1 : 0) - (board[x.tr]![x.tc] ? 1 : 0));
 
 export function bestMove(board: Board, rules: Rules, depth = 3): Ply | null {
-  const moves = order(board, allMoves(board, rules, "b"));
+  // Only legal moves at the root; deeper plies stay pseudo-legal for speed (a hanging king scores as lost).
+  const moves = order(board, legalMoves(board, rules, "b"));
   let best: Ply | null = null, bestS = -Infinity;
   for (const m of moves) {
     const s = search(apply(board, m, rules), rules, depth - 1, -Infinity, Infinity, "w") + Math.random() * 0.01;

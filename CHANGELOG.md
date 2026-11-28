@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.2.0
+
+### Changed
+- Real check and checkmate: kings can no longer be captured. Only legal moves are allowed (pinned pieces stay put, the king can't walk into check, and you must answer a check). The game ends by checkmate, and stalemate is a draw. This applies to games against the engine and online matches.
+- The king's square glows red when it is in check, and the status line announces check, checkmate and stalemate (English and Arabic).
+- New piece sounds: synthesized wooden clacks with separate move, capture, check and game-end sounds. They go through a compressor, so they no longer distort.
+- The AI rule generator is told that checkmate (not king capture) wins.
+
+### Added
+- Engine tests for check, checkmate, stalemate, pins and legal engine moves.
+
 ## v1.1.2
 
 ### Fixed

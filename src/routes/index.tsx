@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { RotateCcw, Sparkles, CircleHelp, Users, LogIn, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  DEFAULT_RULES, initialBoard, movesFrom, apply, lost, bestMove, allMoves, piecesInPlay, hasRoyal,
+  DEFAULT_RULES, initialBoard, legalMovesFrom, legalMoves, apply, outcome, inCheck, bestMove, piecesInPlay, hasRoyal,
   type Board, type Rules, type Ply, type PieceType,
 } from "@/lib/engine";
 import { generateVariant } from "@/lib/variant.functions";
@@ -74,9 +74,12 @@ function Index() {
       .then(({ data }) => setMine((data ?? []) as unknown as Saved[]));
   }, [user?.id]);
 
-  const kingWinner = lost(board, rules, "b") ? "w" : lost(board, rules, "w") ? "b" : null;
-  const winner = kingWinner ?? (flag ? (flag === "w" ? "b" : "w") : null);
-  const targets = useMemo(() => (sel ? movesFrom(board, rules, sel[0], sel[1]) : []), [sel, board, rules]);
+  const result = useMemo(() => outcome(board, rules, turn), [board, rules, turn]);
+  const drawn = !flag && result?.reason === "stalemate";
+  const winner = (flag ? (flag === "w" ? "b" : "w") : null) ?? result?.winner ?? null;
+  const over = !!winner || drawn;
+  const checked = !over && inCheck(board, rules, turn);
+  const targets = useMemo(() => (sel ? legalMovesFrom(board, rules, sel[0], sel[1]) : []), [sel, board, rules]);
 
   const note = ({ p, m }: { p: PieceType | null; m: Ply }) =>
     `${p ? pieceName(rules, p, t) : t.piece} ${FILES[m.fc]}${8 - m.fr}→${FILES[m.tc]}${8 - m.tr}`;
@@ -89,8 +92,9 @@ function Index() {
   const doMove = (m: Ply, side: "w" | "b") => {
     const nb = apply(board, m, rules);
     const captured = !!board[m.tr]?.[m.tc];
-    const ended = lost(nb, rules, side === "w" ? "b" : "w");
-    playSound(ended ? "end" : captured ? "capture" : "move");
+    const next = side === "w" ? "b" : "w";
+    const ended = !!outcome(nb, rules, next);
+    playSound(ended ? "end" : inCheck(nb, rules, next) ? "check" : captured ? "capture" : "move");
     setLog((l) => [{ p: board[m.fr]?.[m.fc]?.t ?? null, m }, ...l]);
     setBoard(nb); setLast(m); setSel(null);
     if (mins > 0) setClock((c) => ({ ...c, [side]: c[side] + inc * 1000 }));
@@ -98,7 +102,7 @@ function Index() {
   };
 
   useEffect(() => {
-    if (mins === 0 || winner || log.length === 0) return;
+    if (mins === 0 || over || log.length === 0) return;
     let prev = Date.now();
     const id = setInterval(() => {
       const now = Date.now(); const dt = now - prev; prev = now;
@@ -109,20 +113,21 @@ function Index() {
       });
     }, 100);
     return () => clearInterval(id);
-  }, [turn, winner, mins, log.length]);
+  }, [turn, over, mins, log.length]);
 
   useEffect(() => {
-    if (turn !== "b" || winner) return;
+    if (turn !== "b" || over) return;
     const id = setTimeout(() => {
       const m = bestMove(board, rules, 3);
-      if (!m) { setTurn("w"); return; }
+      // No legal move: with a king, outcome() reports mate/stalemate; kingless variants pass the turn.
+      if (!m) { if (!hasRoyal(rules)) setTurn("w"); return; }
       doMove(m, "b");
     }, 350);
     return () => clearTimeout(id);
-  }, [turn, board, rules, winner]);
+  }, [turn, board, rules, over]);
 
   const click = (r: number, c: number) => {
-    if (turn !== "w" || winner) return;
+    if (turn !== "w" || over) return;
     const t = targets.find((m) => m.tr === r && m.tc === c);
     if (t) { doMove(t, "w"); return; }
     setSel(board[r]![c]?.c === "w" ? [r, c] : null);
@@ -164,10 +169,13 @@ function Index() {
   };
 
   const Clock = ({ side }: { side: "w" | "b" }) => mins === 0 ? null : (
-    <span dir="ltr" className={`rounded-md px-2.5 py-1 font-display text-lg font-semibold tabular-nums ${turn === side && !winner ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"} ${clock[side] < 20000 ? "animate-pulse" : ""}`}>{fmt(clock[side])}</span>
+    <span dir="ltr" className={`rounded-md px-2.5 py-1 font-display text-lg font-semibold tabular-nums ${turn === side && !over ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"} ${clock[side] < 20000 ? "animate-pulse" : ""}`}>{fmt(clock[side])}</span>
   );
 
-  const noMoves = !winner && turn === "w" && allMoves(board, rules, "w").length === 0;
+  const mate = result?.reason === "checkmate";
+  const status = winner
+    ? winner === "w" ? (flag ? t.wonOnTime : mate ? t.checkmateWon : t.won) : (flag ? t.timeUp : mate ? t.checkmateLost : t.gameOver)
+    : drawn ? t.stalemate : checked && turn === "w" ? t.check : turn === "w" && legalMoves(board, rules, "w").length === 0 ? t.noMoves : turn === "w" ? t.yourTurn : t.engineThinking;
 
   return (
     <main dir={dir} className="min-h-screen bg-background text-foreground">
@@ -212,6 +220,7 @@ function Index() {
                 const isT = targets.some((m) => m.tr === r && m.tc === c);
                 const isSel = sel && sel[0] === r && sel[1] === c;
                 const isLast = last && ((last.fr === r && last.fc === c) || (last.tr === r && last.tc === c));
+                const isCheck = (checked || (mate && p?.c !== winner)) && p?.t === "K" && p.c === turn;
                 return (
                   <Button
                     key={`${r}${c}`}
@@ -219,7 +228,7 @@ function Index() {
                     variant="ghost"
                     size="icon"
                     aria-label={`${FILES[c]}${8-r}${p ? ` ${pieceName(rules, p.t, t)} ${p.c === "w" ? t.white : t.dark}` : ` ${t.empty}`}`}
-                    className={`sq !size-full !rounded-none ${dark ? "sq-dark" : "sq-light"} ${isSel ? "sq-sel" : ""} ${isLast ? "sq-last" : ""}`}
+                    className={`sq !size-full !rounded-none ${dark ? "sq-dark" : "sq-light"} ${isSel ? "sq-sel" : ""} ${isLast ? "sq-last" : ""} ${isCheck ? "sq-check" : ""}`}
                   >
                     {p && <img className="piece-image" src={PIECES[p.c][p.t]} alt="" draggable={false} />}
                     {isT && <span className={p ? "ring-capture" : "dot"} />}
@@ -229,7 +238,7 @@ function Index() {
               </div>
               <div className="mt-2 flex items-center justify-between rounded-md border border-border/60 bg-card px-3 py-2.5 sm:px-4">
                 <div className="flex items-center gap-2.5"><img src={PIECES.w.N} alt="" className="size-8" /><span className="text-sm font-semibold">{t.you} <span className="font-normal text-muted-foreground">· {t.white}</span></span></div>
-                <div className="flex items-center gap-3"><span className="flex items-center gap-2 text-xs font-semibold text-primary"><span className="size-2 rounded-full bg-primary" />{winner ? (winner === "w" ? (flag ? t.wonOnTime : t.won) : (flag ? t.timeUp : t.gameOver)) : noMoves ? t.noMoves : turn === "w" ? t.yourTurn : t.engineThinking}</span><Clock side="w" /></div>
+                <div className="flex items-center gap-3"><span className="flex items-center gap-2 text-xs font-semibold text-primary"><span className="size-2 rounded-full bg-primary" />{status}</span><Clock side="w" /></div>
               </div>
               {log.length > 0 && <div className="mt-4 border-t border-border/60 pt-3 text-xs text-muted-foreground"><span className="mb-1 block font-semibold text-foreground">{t.recentMoves}</span><div className="max-h-20 overflow-auto" dir="ltr">{log.slice(0, 12).map(note).join("  ·  ")}</div></div>}
             </div>

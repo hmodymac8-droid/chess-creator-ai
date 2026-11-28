@@ -11,7 +11,7 @@ Rules:
 - kind "leap" = jump directly to the offset; "slide" = repeat along the direction until blocked (maxRange limits distance).
 - mode: "both" | "move" (non-capturing only) | "capture" (capture only). jump:true lets a slide pass over pieces. firstMoveOnly for initial-move-only patterns.
 - "setup" is the starting position seen from each player's own side, mirrored for both colors: "back" is the first rank and "pawns" the second rank, 8 entries each for files a→h. Each entry is a piece key or null (empty square). Change it when the description adds, removes or rearranges pieces (e.g. "only knights and pawns" → every other square null); otherwise keep the standard setup.
-- Winning: if K is in the setup, capturing the enemy king wins; if K is not in the setup, capturing every enemy piece wins. Mention the goal in the description when it differs from standard chess.
+- Winning: if K is in the setup, checkmating the enemy king wins (kings are never captured; a side with no legal move that is not in check is stalemated, a draw); if K is not in the setup, capturing every enemy piece wins. Mention the goal in the description when it differs from standard chess.
 - Only change what the description asks; keep the other pieces standard.
 - "value" is the piece's approximate strength for the AI (king stays 1000).
 - name: a short creative title for the variant. description: 1-2 sentences summarizing the changed rules.

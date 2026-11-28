@@ -114,6 +114,7 @@
   .sq-light, .sq-light:hover { background: var(--sq-light) !important; }
   .sq-dark, .sq-dark:hover { background: var(--sq-dark) !important; }
   .sq-last { box-shadow: inset 0 0 0 100px var(--sq-mark); }
+  .sq-check { background-image: radial-gradient(circle, rgb(235 60 50 / 0.95) 0%, rgb(235 60 50 / 0.55) 45%, transparent 75%); }
   .sq-sel { box-shadow: inset 0 0 0 4px var(--primary); }
   .piece-image { width: 86%; height: 86%; object-fit: contain; filter: drop-shadow(0 2px 2px var(--board-shadow)); user-select: none; pointer-events: none; }
   .dot { position: absolute; width: 25%; height: 25%; border-radius: 50%; background: var(--sq-dot); pointer-events: none; }
